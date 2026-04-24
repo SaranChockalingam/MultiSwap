@@ -1,5 +1,15 @@
+import { existsSync } from 'fs'
+import { resolve } from 'path'
+import { config as loadEnv } from 'dotenv'
 import { HardhatUserConfig } from 'hardhat/config'
 import '@nomicfoundation/hardhat-ethers'
+
+// So `PRIVATE_KEY` / `SEPOLIA_RPC_URL` in .env.local or .env work with `hardhat run --network sepolia`
+const root = process.cwd()
+for (const name of ['.env.local', '.env']) {
+  const p = resolve(root, name)
+  if (existsSync(p)) loadEnv({ path: p })
+}
 
 const config: HardhatUserConfig = {
   solidity: {
