@@ -12,6 +12,16 @@
     "deploy:sepolia": "hardhat run scripts/deploy.js --network sepolia",
     "advance-time": "hardhat run scripts/advance-time.js --network localhost",
     "check-creator": "hardhat run scripts/check-creator-balance.js --network localhost",
+    "debug:create-goal:local": "hardhat run scripts/debug-local-create-goal.js --network localhost",
+    "debug:list-goals:local": "hardhat run scripts/debug-local-list-goals.js --network localhost",
+    "check:goal-committee": "hardhat run scripts/check-goal-committee.js",
+    "verify:staking-resolution": "hardhat run scripts/verify-staking-resolution.js",
+    "step01:lmsr": "hardhat run scripts/step01-lmsr-cost-and-price.js",
+    "step02:liquidity": "hardhat run scripts/step02-liquidity-caps.js",
+    "step03:group-b": "hardhat run scripts/step03-group-b-parameter.js",
+    "step04:max-buy-delta": "hardhat run scripts/step04-max-buy-delta.js",
+    "step05:lmsr-e2e": "hardhat run scripts/step05-lmsr-e2e.js",
+    "step06:committee": "hardhat run scripts/step06-committee-resolution.js",
     "test:contracts": "hardhat test"
   },
   "dependencies": {
@@ -19,6 +29,7 @@
     "@rainbow-me/rainbowkit": "^2.2.10",
     "@tanstack/react-query": "^5",
     "@vercel/blob": "^2.2.0",
+    "@walletconnect/ethereum-provider": "^2.23.9",
     "dotenv": "^17.4.2",
     "ethers": "^6.16.0",
     "next": "16.1.6",
@@ -30,6 +41,7 @@
   "devDependencies": {
     "@nomicfoundation/hardhat-ethers": "^3.0.0",
     "@openzeppelin/contracts": "^4.9.0",
+    "@prb/math": "^4.1.1",
     "@tailwindcss/postcss": "^4",
     "@types/node": "^20",
     "@types/react": "^19",

@@ -2,7 +2,7 @@ import { put } from '@vercel/blob'
 import { NextResponse } from 'next/server'
 
 /**
- * Evidence upload for goal creators. Requires BLOB_READ_WRITE_TOKEN (Vercel Blob).
+ * Evidence upload for group members (stored URI is written on-chain by any member). Requires BLOB_READ_WRITE_TOKEN (Vercel Blob).
  * Set it in .env.local for local dev, or in Vercel project settings when deployed.
  */
 export const runtime = 'nodejs'

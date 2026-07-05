@@ -60,15 +60,15 @@ function SetNicknameGate() {
 }
 
 const TABS: { id: Tab; label: string }[] = [
-  { id: 'my-goals', label: 'My goals' },
-  { id: 'open', label: 'Open to bet' },
-  { id: 'friends', label: 'Friends' },
-  { id: 'to-resolve', label: 'To resolve' },
+  { id: 'create-market', label: 'Create a Market' },
+  { id: 'open', label: 'Open to Bet' },
+  { id: 'groups', label: 'Groups' },
+  { id: 'to-resolve', label: 'To Resolve' },
   { id: 'history', label: 'History' },
 ]
 
 export default function Home() {
-  const [tab, setTab] = useState<Tab>('my-goals')
+  const [tab, setTab] = useState<Tab>('create-market')
   const { openConnectModal } = useConnectModal()
   const { isConnected } = useAccount()
   const { showSetForm, isNicknameLoading } = useCurrentUserNickname()
@@ -81,7 +81,7 @@ export default function Home() {
       <header className="flex w-full items-center justify-between border-b border-zinc-200 px-6 py-4 dark:border-zinc-800 dark:bg-zinc-900">
         <div className="relative group">
           <div className="flex cursor-default items-center gap-1.5 text-xl font-semibold tracking-tight text-zinc-900 dark:text-zinc-50">
-            <span>Proof of Gains</span>
+            <span>Unimarket</span>
             <svg
               className="h-5 w-5 shrink-0 text-zinc-500 transition-transform duration-200 ease-out group-hover:rotate-180 dark:text-zinc-400"
               fill="none"

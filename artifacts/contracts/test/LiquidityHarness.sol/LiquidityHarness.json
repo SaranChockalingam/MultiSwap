@@ -1,0 +1,102 @@
+{
+  "_format": "hh-sol-artifact-1",
+  "contractName": "LiquidityHarness",
+  "sourceName": "contracts/test/LiquidityHarness.sol",
+  "abi": [
+    {
+      "inputs": [
+        {
+          "internalType": "uint256",
+          "name": "balanceWei",
+          "type": "uint256"
+        },
+        {
+          "internalType": "uint256",
+          "name": "committedWei",
+          "type": "uint256"
+        },
+        {
+          "internalType": "uint256",
+          "name": "newLockWei",
+          "type": "uint256"
+        }
+      ],
+      "name": "canCommit",
+      "outputs": [
+        {
+          "internalType": "bool",
+          "name": "",
+          "type": "bool"
+        }
+      ],
+      "stateMutability": "pure",
+      "type": "function"
+    },
+    {
+      "inputs": [
+        {
+          "internalType": "uint256",
+          "name": "balanceWei",
+          "type": "uint256"
+        }
+      ],
+      "name": "maxCommittedAllowed",
+      "outputs": [
+        {
+          "internalType": "uint256",
+          "name": "",
+          "type": "uint256"
+        }
+      ],
+      "stateMutability": "pure",
+      "type": "function"
+    },
+    {
+      "inputs": [
+        {
+          "internalType": "uint256",
+          "name": "bWei",
+          "type": "uint256"
+        }
+      ],
+      "name": "minLockWeiForB",
+      "outputs": [
+        {
+          "internalType": "uint256",
+          "name": "",
+          "type": "uint256"
+        }
+      ],
+      "stateMutability": "pure",
+      "type": "function"
+    },
+    {
+      "inputs": [
+        {
+          "internalType": "uint256",
+          "name": "balanceWei",
+          "type": "uint256"
+        },
+        {
+          "internalType": "uint256",
+          "name": "committedWei",
+          "type": "uint256"
+        }
+      ],
+      "name": "remainingCommitBudget",
+      "outputs": [
+        {
+          "internalType": "uint256",
+          "name": "",
+          "type": "uint256"
+        }
+      ],
+      "stateMutability": "pure",
+      "type": "function"
+    }
+  ],
+  "bytecode": "0x60808060405234610016576101bb908161001c8239f35b600080fdfe604060808152600436101561001357600080fd5b600090813560e01c80635329dd1c146100b7578063839fedf314610097578063ac27f939146100755763af932cbc1461004b57600080fd5b346100715760203660031901126100715760209061006a60043561013d565b9051908152f35b5080fd5b503461007157806003193601126100715760209061006a602435600435610118565b50346100715760203660031901126100715760209061006a6004356100e6565b5034610071576060366003190112610071576020906100dd604435602435600435610187565b90519015158152f35b611b589081810291818304149015171561010257612710900490565b634e487b7160e01b600052601160045260246000fd5b610121906100e6565b90818110156101365781039081116101025790565b5050600090565b80156101815767099e8db03256ce5d8082029182040361010257670de0b6b3a7640000908181019081811161010257670de0b6b3a763ffff01908111610102570490565b50600090565b909180156101a6578201809211610102576101a1906100e6565b101590565b50505060009056fea164736f6c6343000814000a",
+  "deployedBytecode": "0x604060808152600436101561001357600080fd5b600090813560e01c80635329dd1c146100b7578063839fedf314610097578063ac27f939146100755763af932cbc1461004b57600080fd5b346100715760203660031901126100715760209061006a60043561013d565b9051908152f35b5080fd5b503461007157806003193601126100715760209061006a602435600435610118565b50346100715760203660031901126100715760209061006a6004356100e6565b5034610071576060366003190112610071576020906100dd604435602435600435610187565b90519015158152f35b611b589081810291818304149015171561010257612710900490565b634e487b7160e01b600052601160045260246000fd5b610121906100e6565b90818110156101365781039081116101025790565b5050600090565b80156101815767099e8db03256ce5d8082029182040361010257670de0b6b3a7640000908181019081811161010257670de0b6b3a763ffff01908111610102570490565b50600090565b909180156101a6578201809211610102576101a1906100e6565b101590565b50505060009056fea164736f6c6343000814000a",
+  "linkReferences": {},
+  "deployedLinkReferences": {}
+}

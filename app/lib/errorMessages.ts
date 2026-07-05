@@ -18,7 +18,7 @@ function messageOf(err: unknown): string {
  */
 export function getFriendlyErrorMessage(
   error: unknown,
-  context?: { remainingWei?: bigint; formatWeiToUsdc?: (w: bigint) => string }
+  context?: { remainingWei?: bigint; formatWei?: (w: bigint) => string }
 ): string {
   const msg = messageOf(error).toLowerCase()
 
@@ -34,24 +34,57 @@ export function getFriendlyErrorMessage(
   }
 
   // Contract revert reasons we can explain in plain language
-  if (msg.includes('friendrequestinvalid') || (msg.includes('revert') && msg.includes('friend'))) {
-    return "That code wasn't found, or you're already friends or have a pending request. Ask your friend for their exact code."
-  }
   if (msg.includes('codetaken')) {
     return 'That code is already taken. Pick a different one.'
   }
   if (msg.includes('codeinvalid')) {
     return 'Code must be 3–16 characters.'
   }
-  if (msg.includes('notfriends')) {
-    return "You must be friends with the creator to bet. Add them in the Friends tab first."
+  if (msg.includes('invalidgroup')) {
+    return 'Invalid group. Choose a valid group or join one first.'
+  }
+  if (msg.includes('notarbitrator')) {
+    return 'Only addresses on this market’s five-member resolution panel can vote.'
+  }
+  if (msg.includes('notgroupmember')) {
+    return 'You must be in this group (same wallet on-chain) to trade or attach evidence for this market.'
+  }
+  if (msg.includes('alreadyvoted')) {
+    return 'You already cast your panel vote for this market.'
+  }
+  if (msg.includes('committeevotingnotopen')) {
+    return 'Voting opens after the market deadline.'
+  }
+  if (msg.includes('committeevotingended')) {
+    return 'The 24h voting window has ended. Anyone can call finalize to tally (absent votes count as UNCLEAR), or use the timeout action your UI exposes.'
+  }
+  if (msg.includes('cannotfinalizeyet')) {
+    return 'Resolution waits for all five panelists to vote before the resolve-by time, or until after resolve-by for the timeout path.'
+  }
+  if (msg.includes('notcreator')) {
+    return 'Only the market creator wallet can attach evidence on this deployed contract. Connect as the creator, or redeploy FitnessBet so any group member can attach evidence.'
+  }
+  if (msg.includes('tradingclosed')) {
+    return 'Evidence can’t be updated after the market deadline (trading closed).'
+  }
+  if (msg.includes('alreadygroupmember')) {
+    return 'You are already in this group.'
   }
   if (msg.includes('nicknameinvalid') || msg.includes('nicknametaken')) {
     return 'Nickname must be 1–32 characters and not already taken.'
   }
+  if (msg.includes('tradetoolarge') || msg.includes('trade too large')) {
+    return 'That trade would move the price more than allowed per transaction. Lower the share size.'
+  }
+  if (msg.includes('liquiditycommitment') || msg.includes('liquidity commitment')) {
+    return 'Contract liquidity cap reached (70% committed). Add ETH by staking as admin or wait for markets to close.'
+  }
+  if (msg.includes('withdrawwouldbreakliquidity')) {
+    return 'Withdrawal would violate the 70% liquidity rule while markets are open. Reduce commitments first.'
+  }
   if (msg.includes('placebet') || msg.includes('bet limit') || msg.includes('capacity')) {
-    if (context?.formatWeiToUsdc && context?.remainingWei != null) {
-      return `Bet limit exceeded. Max ${context.formatWeiToUsdc(context.remainingWei)}.`
+    if (context?.formatWei && context?.remainingWei != null) {
+      return `Bet limit exceeded. Max ${context.formatWei(context.remainingWei)}.`
     }
     return 'Bet limit exceeded. Lower the amount and try again.'
   }

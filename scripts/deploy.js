@@ -18,13 +18,25 @@ async function main() {
     process.exit(1)
   }
 
+  const rawTreasury = process.env.FITNESS_BET_TREASURY?.trim()
+  let treasuryAddr = deployer.address
+  if (rawTreasury) {
+    try {
+      treasuryAddr = hre.ethers.getAddress(rawTreasury)
+    } catch {
+      console.error('Invalid FITNESS_BET_TREASURY (must be a checksummed address):', rawTreasury)
+      process.exit(1)
+    }
+  }
+
   const FitnessBet = await hre.ethers.getContractFactory('FitnessBet')
-  const contract = await FitnessBet.deploy()
+  const contract = await FitnessBet.deploy(treasuryAddr)
   await contract.waitForDeployment()
 
   const address = await contract.getAddress()
   const net = hre.network.name
   console.log('FitnessBet deployed to:', address)
+  console.log('Treasury (rounding dust):', treasuryAddr)
   console.log('Network:', net)
   console.log('')
   console.log('Frontend (.env.local) and Vercel → Environment Variables:')

@@ -1,14 +1,14 @@
 'use client'
 
 import { useMemo, useState } from 'react'
-import { useAccount, useContractEvents, useReadContracts } from 'wagmi'
+import { useAccount, useContractEvents } from 'wagmi'
+import { formatEther } from 'viem'
 import {
   FITNESS_BET_ABI,
   FITNESS_BET_ADDRESS,
   type GoalStruct,
 } from '../lib/contract'
 import { getDisplayName, useNicknames } from '../hooks/useNicknames'
-import { useUsdcConversion } from '../hooks/useUsdcConversion'
 
 export type ResolvedGoal = { id: bigint; goal: GoalStruct }
 
@@ -16,12 +16,19 @@ interface BetHistoryProps {
   resolvedGoals: ResolvedGoal[]
 }
 
+function outcomeName(goal: GoalStruct): string {
+  if (goal.outcome === 1) return 'YES'
+  if (goal.outcome === 2) return 'NO'
+  if (goal.outcome === 3) return 'UNCLEAR'
+  return '—'
+}
+
 export function BetHistory({ resolvedGoals }: BetHistoryProps) {
   const { address } = useAccount()
-  const { formatWeiToUsdc } = useUsdcConversion()
+  const formatWeiToEth = (wei: bigint) => `${Number(formatEther(wei)).toFixed(4)} ETH`
   const [selectedId, setSelectedId] = useState<string | null>(null)
 
-  const { data: events } = useContractEvents({
+  const { data: resolvedEvts } = useContractEvents({
     address: FITNESS_BET_ADDRESS,
     abi: FITNESS_BET_ABI,
     eventName: 'Resolved',
@@ -29,77 +36,71 @@ export function BetHistory({ resolvedGoals }: BetHistoryProps) {
     toBlock: 'latest',
   })
 
-  const payoutByGoalId = useMemo(() => {
-    const m = new Map<string, { success: boolean; creatorPayout: bigint; adminPayout: bigint }>()
-    if (!events) return m
-    for (const e of events) {
+  const { data: yesBuys } = useContractEvents({
+    address: FITNESS_BET_ADDRESS,
+    abi: FITNESS_BET_ABI,
+    eventName: 'YesBought',
+    fromBlock: BigInt(0),
+    toBlock: 'latest',
+  })
+
+  const { data: noBuys } = useContractEvents({
+    address: FITNESS_BET_ADDRESS,
+    abi: FITNESS_BET_ABI,
+    eventName: 'NoBought',
+    fromBlock: BigInt(0),
+    toBlock: 'latest',
+  })
+
+  const resolutionByGoalId = useMemo(() => {
+    const m = new Map<string, { totalUserPayoutWei: bigint; adminFeeWei: bigint }>()
+    if (!resolvedEvts) return m
+    for (const e of resolvedEvts as Array<{ args?: Record<string, unknown> | unknown[] }>) {
       const raw = e.args as Record<string, unknown> | unknown[] | undefined
       if (raw == null) continue
       const isArray = Array.isArray(raw)
-      const goalId = isArray
-        ? (raw[0] != null ? BigInt(String(raw[0])) : undefined)
-        : (raw.goalId != null ? BigInt(String(raw.goalId)) : undefined)
-      if (goalId == null) continue
-      const success = isArray ? Boolean(raw[1]) : Boolean((raw as Record<string, unknown>).success)
-      const toBigInt = (v: unknown): bigint => {
-        if (v == null) return BigInt(0)
-        if (typeof v === 'bigint') return v
-        try {
-          return BigInt(String(v))
-        } catch {
-          return BigInt(0)
-        }
-      }
-      const creatorPayout = isArray ? toBigInt(raw[2]) : toBigInt((raw as Record<string, unknown>).creatorPayout)
-      const adminPayout = isArray ? toBigInt(raw[3]) : toBigInt((raw as Record<string, unknown>).adminPayout)
-      m.set(goalId.toString(), { success, creatorPayout, adminPayout })
+      const goalId = isArray ? BigInt(String(raw[0])) : BigInt(String((raw as Record<string, unknown>).goalId))
+      const toBI = (v: unknown) => (typeof v === 'bigint' ? v : BigInt(String(v ?? 0)))
+      const totalUser = isArray ? toBI(raw[2]) : toBI((raw as Record<string, unknown>).totalUserPayoutWei)
+      const adminFee = isArray ? toBI(raw[3]) : toBI((raw as Record<string, unknown>).adminFeeWei)
+      m.set(goalId.toString(), { totalUserPayoutWei: totalUser, adminFeeWei: adminFee })
     }
     return m
-  }, [events])
+  }, [resolvedEvts])
 
-  const getBetAmountContracts = useMemo(
-    () =>
-      resolvedGoals.map((g) => ({
-        address: FITNESS_BET_ADDRESS!,
-        abi: FITNESS_BET_ABI,
-        functionName: 'getBetAmount' as const,
-        args: [g.id, address ?? '0x0'] as const,
-      })),
-    [resolvedGoals, address]
-  )
-
-  const betAmounts = useReadContracts({
-    contracts: getBetAmountContracts,
-    query: {
-      enabled: Boolean(FITNESS_BET_ADDRESS) && resolvedGoals.length > 0 && Boolean(address),
-    },
-  })
-
-  const userBetByGoalId = useMemo(() => {
-    const m = new Map<string, bigint>()
-    if (!betAmounts.data) return m
-    resolvedGoals.forEach((g, i) => {
-      const r = betAmounts.data?.[i]?.result
-      if (r != null) m.set(g.id.toString(), r as bigint)
-    })
-    return m
-  }, [betAmounts.data, resolvedGoals])
+  const tradedGoalIds = useMemo(() => {
+    const s = new Set<string>()
+    if (!address) return s
+    const me = address.toLowerCase()
+    const ingest = (evts: unknown[] | undefined) => {
+      if (!evts) return
+      for (const e of evts as Array<{ args?: Record<string, unknown> | unknown[] }>) {
+        const raw = e.args
+        if (raw == null) continue
+        const isArray = Array.isArray(raw)
+        const gid = isArray ? raw[0] : (raw as Record<string, unknown>).goalId
+        const buyer = isArray ? raw[1] : (raw as Record<string, unknown>).buyer
+        const buyerStr = typeof buyer === 'string' ? buyer : String(buyer ?? '')
+        if (buyerStr.toLowerCase() === me) s.add(BigInt(String(gid)).toString())
+      }
+    }
+    ingest(yesBuys as unknown[] | undefined)
+    ingest(noBuys as unknown[] | undefined)
+    return s
+  }, [address, yesBuys, noBuys])
 
   const involvedGoals = useMemo(() => {
     if (!address) return []
-    return resolvedGoals.filter((g) => {
-      const isCreator = address.toLowerCase() === g.goal.creator.toLowerCase()
-      const isAdmin = address.toLowerCase() === g.goal.admin.toLowerCase()
-      const userBet = userBetByGoalId.get(g.id.toString()) ?? BigInt(0)
-      const isBettor = userBet > BigInt(0)
-      return isCreator || isAdmin || isBettor
+    const me = address.toLowerCase()
+    return resolvedGoals.filter(({ id, goal }) => {
+      const isCreator = me === goal.creator.toLowerCase()
+      const isAdmin = me === goal.admin.toLowerCase()
+      const traded = tradedGoalIds.has(id.toString())
+      return isCreator || isAdmin || traded
     })
-  }, [resolvedGoals, address, userBetByGoalId])
+  }, [resolvedGoals, address, tradedGoalIds])
 
-  const historyAddresses = useMemo(
-    () => involvedGoals.flatMap((g) => [g.goal.creator, g.goal.admin]),
-    [involvedGoals]
-  )
+  const historyAddresses = useMemo(() => involvedGoals.map((g) => g.goal.creator), [involvedGoals])
   const nicknamesMap = useNicknames(historyAddresses)
 
   const selected = useMemo(
@@ -124,8 +125,8 @@ export function BetHistory({ resolvedGoals }: BetHistoryProps) {
         <h2 className="text-lg font-semibold text-zinc-900 dark:text-zinc-50">History</h2>
         <p className="mt-2 text-sm text-zinc-500 dark:text-zinc-400">
           {!address
-            ? 'Connect your wallet to see your resolved bets.'
-            : 'No resolved bets yet. Goals you created, bet on, or administered will appear here.'}
+            ? 'Connect your wallet to see your resolved markets.'
+            : 'No resolved markets yet where you were creator, admin, or traded.'}
         </p>
       </div>
     )
@@ -135,73 +136,32 @@ export function BetHistory({ resolvedGoals }: BetHistoryProps) {
     <div className="rounded-xl border border-zinc-200 bg-white p-6 dark:border-zinc-800 dark:bg-zinc-900">
       <h2 className="text-lg font-semibold text-zinc-900 dark:text-zinc-50">History</h2>
       <p className="mt-1 text-sm text-zinc-500 dark:text-zinc-400">
-        Resolved goals. Click a row for full details.
+        Resolved LMSR markets. Amounts shown come from on-chain resolution events.
       </p>
       <div className="mt-4 overflow-x-auto">
         <table className="w-full min-w-[480px] text-left text-sm">
           <thead>
             <tr className="border-b border-zinc-200 dark:border-zinc-700">
               <th className="pb-2 font-medium text-zinc-600 dark:text-zinc-400">Goal</th>
-              <th className="pb-2 font-medium text-zinc-600 dark:text-zinc-400">Creator</th>
+              <th className="pb-2 font-medium text-zinc-600 dark:text-zinc-400">Outcome</th>
               <th className="pb-2 font-medium text-zinc-600 dark:text-zinc-400">Role</th>
-              <th className="pb-2 font-medium text-zinc-600 dark:text-zinc-400">Won / Lost</th>
+              <th className="pb-2 font-medium text-zinc-600 dark:text-zinc-400">Resolution</th>
             </tr>
           </thead>
           <tbody>
             {[...involvedGoals].reverse().map(({ id, goal }) => {
-              const payout = payoutByGoalId.get(id.toString())
-              const creatorPayout = payout?.creatorPayout ?? BigInt(0)
-              const adminPayout = payout?.adminPayout ?? BigInt(0)
-              const success = payout?.success ?? goal.success
-
+              const res = resolutionByGoalId.get(id.toString())
               const isCreator = address?.toLowerCase() === goal.creator.toLowerCase()
               const isAdmin = address?.toLowerCase() === goal.admin.toLowerCase()
-              const userBet = userBetByGoalId.get(id.toString()) ?? BigInt(0)
-              const isBettor = userBet > BigInt(0)
+              const traded = tradedGoalIds.has(id.toString())
+              let roleLabel = 'Trader'
+              if (isCreator) roleLabel = 'Creator'
+              else if (isAdmin) roleLabel = 'Admin'
 
-              const creatorLossDerived = (() => {
-                if (success) return BigInt(0)
-                if (goal.userStake > BigInt(0)) return goal.userStake
-                if (goal.adminFeeBps > 0 && adminPayout > BigInt(0)) {
-                  const pool = (adminPayout * BigInt(10000)) / BigInt(goal.adminFeeBps)
-                  const lost = pool - goal.totalBets
-                  return lost > BigInt(0) ? lost : BigInt(0)
-                }
-                return BigInt(0)
-              })()
-
-              const bettorPayout =
-                !success && isBettor && goal.totalBets > BigInt(0)
-                  ? ((goal.userStake + goal.totalBets - adminPayout) * userBet) / goal.totalBets
-                  : BigInt(0)
-
-              const userMadeMoney =
-                (isCreator && success) || (isAdmin && adminPayout > BigInt(0)) || (isBettor && !success)
-              const userLostMoney = (isCreator && !success) || (isBettor && success)
-              const rowTint = userMadeMoney
-                ? 'bg-emerald-50/80 dark:bg-emerald-950/30'
-                : userLostMoney
-                  ? 'bg-rose-50/80 dark:bg-rose-950/30'
-                  : ''
-
-              let roleLabel = '—'
-              let wonLostText = '—'
-              if (address) {
-                if (isCreator) {
-                  roleLabel = 'Creator'
-                  wonLostText = success
-                    ? `+${formatWeiToUsdc(creatorPayout)}`
-                    : `−${formatWeiToUsdc(creatorLossDerived)}`
-                } else if (isAdmin) {
-                  roleLabel = 'Admin'
-                  wonLostText = `+${formatWeiToUsdc(adminPayout)}`
-                } else if (isBettor) {
-                  roleLabel = 'Bettor'
-                  wonLostText = success
-                    ? `−${formatWeiToUsdc(userBet)}`
-                    : `+${formatWeiToUsdc(bettorPayout)}`
-                }
-              }
+              let cell = '—'
+              if (isAdmin && res) cell = `Fee accrued ${formatWeiToEth(res.adminFeeWei)}`
+              else if (!isAdmin && res && goal.outcome !== 3 && res.totalUserPayoutWei > BigInt(0)) cell = `User payouts ${formatWeiToEth(res.totalUserPayoutWei)} (aggregate)`
+              else if (goal.outcome === 3) cell = goal.unclearFinalized ? 'Unwound / finalized' : 'Unclear (unwind)'
 
               return (
                 <tr
@@ -210,31 +170,14 @@ export function BetHistory({ resolvedGoals }: BetHistoryProps) {
                   tabIndex={0}
                   onClick={() => setSelectedId(id.toString())}
                   onKeyDown={(e) => e.key === 'Enter' && setSelectedId(id.toString())}
-                  className={`cursor-pointer border-b border-zinc-100 transition-colors hover:opacity-90 dark:border-zinc-800 ${rowTint}`}
+                  className="cursor-pointer border-b border-zinc-100 transition-colors hover:opacity-90 dark:border-zinc-800"
                 >
                   <td className="py-3">
-                    <span className="font-medium text-zinc-900 dark:text-zinc-50">
-                      #{id.toString()}
-                    </span>{' '}
-                    <span className="text-zinc-600 dark:text-zinc-400">{goal.description}</span>
+                    <span className="font-medium text-zinc-900 dark:text-zinc-50">{goal.description}</span>
                   </td>
-                  <td className="py-3 text-zinc-600 dark:text-zinc-400">
-                    {getDisplayName(nicknamesMap, goal.creator)}
-                  </td>
-                  <td className="py-3 font-medium text-zinc-900 dark:text-zinc-50">{roleLabel}</td>
-                  <td className="py-3">
-                    <span
-                      className={
-                        userMadeMoney
-                          ? 'font-medium text-emerald-600 dark:text-emerald-400'
-                          : userLostMoney
-                            ? 'font-medium text-rose-600 dark:text-rose-400'
-                            : 'text-zinc-600 dark:text-zinc-400'
-                      }
-                    >
-                      {wonLostText}
-                    </span>
-                  </td>
+                  <td className="py-3 font-medium text-zinc-800 dark:text-zinc-200">{outcomeName(goal)}</td>
+                  <td className="py-3 text-zinc-700 dark:text-zinc-300">{roleLabel}{traded && !isCreator && !isAdmin ? ' · traded' : ''}</td>
+                  <td className="py-3 text-zinc-600 dark:text-zinc-400">{cell}</td>
                 </tr>
               )
             })}
@@ -245,11 +188,9 @@ export function BetHistory({ resolvedGoals }: BetHistoryProps) {
       {selected && (
         <DetailPanel
           resolvedGoal={selected}
-          payout={payoutByGoalId.get(selected.id.toString())}
-          userBet={userBetByGoalId.get(selected.id.toString()) ?? BigInt(0)}
-          address={address}
+          resolution={resolutionByGoalId.get(selected.id.toString())}
           nicknamesMap={nicknamesMap}
-          formatWeiToUsdc={formatWeiToUsdc}
+          formatWeiToEth={formatWeiToEth}
           getDisplayName={getDisplayName}
           onClose={() => setSelectedId(null)}
         />
@@ -259,61 +200,20 @@ export function BetHistory({ resolvedGoals }: BetHistoryProps) {
 }
 
 function DetailPanel({
-  resolvedGoal: { id, goal },
-  payout,
-  userBet,
-  address,
+  resolvedGoal: { goal },
+  resolution,
   nicknamesMap,
-  formatWeiToUsdc,
+  formatWeiToEth,
   getDisplayName,
   onClose,
 }: {
   resolvedGoal: ResolvedGoal
-  payout: { success: boolean; creatorPayout: bigint; adminPayout: bigint } | undefined
-  userBet: bigint
-  address: string | undefined
+  resolution: { totalUserPayoutWei: bigint; adminFeeWei: bigint } | undefined
   nicknamesMap: Record<string, string>
-  formatWeiToUsdc: (wei: bigint) => string
+  formatWeiToEth: (wei: bigint) => string
   getDisplayName: (m: Record<string, string>, a: `0x${string}`) => string
   onClose: () => void
 }) {
-  const success = payout?.success ?? goal.success
-  const creatorPayout = payout?.creatorPayout ?? BigInt(0)
-  const adminPayout = payout?.adminPayout ?? BigInt(0)
-  // After resolve(), contract sets userStake = 0, so derive creator loss from event: pool = adminPayout / (feeBps/10000), creatorLost = pool - totalBets
-  const creatorLoss = (() => {
-    if (success) return BigInt(0)
-    if (goal.userStake > BigInt(0)) return goal.userStake
-    if (goal.adminFeeBps > 0 && adminPayout > BigInt(0)) {
-      const pool = (adminPayout * BigInt(10000)) / BigInt(goal.adminFeeBps)
-      const lost = pool - goal.totalBets
-      return lost > BigInt(0) ? lost : BigInt(0)
-    }
-    return BigInt(0)
-  })()
-  const isCreator = address?.toLowerCase() === goal.creator.toLowerCase()
-  const isAdmin = address?.toLowerCase() === goal.admin.toLowerCase()
-  const isBettor = userBet > BigInt(0)
-
-  const bettorPayout =
-    !success && isBettor && goal.totalBets > BigInt(0)
-      ? ((goal.userStake + goal.totalBets - adminPayout) * userBet) / goal.totalBets
-      : BigInt(0)
-
-  let resultWon: bigint | null = null
-  let resultLost: bigint | null = null
-  if (address) {
-    if (isCreator) {
-      if (success) resultWon = creatorPayout
-      else resultLost = creatorLoss
-    } else if (isAdmin) {
-      resultWon = adminPayout
-    } else if (isBettor) {
-      if (success) resultLost = userBet
-      else resultWon = bettorPayout
-    }
-  }
-
   return (
     <>
       <div
@@ -330,21 +230,11 @@ function DetailPanel({
         <dl className="mt-3 space-y-2.5 text-sm">
           <div className="flex justify-between gap-3 border-b border-zinc-100 py-1.5 dark:border-zinc-800">
             <dt className="font-medium text-zinc-500 dark:text-zinc-400">Goal</dt>
-            <dd className="text-right font-medium text-zinc-900 dark:text-zinc-50">
-              #{id.toString()} {goal.description}
-            </dd>
+            <dd className="text-right font-medium text-zinc-900 dark:text-zinc-50">{goal.description}</dd>
           </div>
           <div className="flex justify-between gap-3 border-b border-zinc-100 py-1.5 dark:border-zinc-800">
             <dt className="font-medium text-zinc-500 dark:text-zinc-400">Outcome</dt>
-            <dd
-              className={
-                success
-                  ? 'text-right font-semibold text-emerald-600 dark:text-emerald-400'
-                  : 'text-right font-semibold text-rose-600 dark:text-rose-400'
-              }
-            >
-              {success ? 'SUCCESS' : 'FAILURE'}
-            </dd>
+            <dd className="text-right font-semibold text-zinc-900 dark:text-zinc-50">{outcomeName(goal)}</dd>
           </div>
           <div className="flex justify-between gap-3 border-b border-zinc-100 py-1.5 dark:border-zinc-800">
             <dt className="font-medium text-zinc-500 dark:text-zinc-400">Creator</dt>
@@ -352,40 +242,18 @@ function DetailPanel({
               {getDisplayName(nicknamesMap, goal.creator)}
             </dd>
           </div>
-          <div className="flex justify-between gap-3 border-b border-zinc-100 py-1.5 dark:border-zinc-800">
-            <dt className="font-medium text-zinc-500 dark:text-zinc-400">Admin</dt>
-            <dd className="text-right text-zinc-900 dark:text-zinc-50">
-              {getDisplayName(nicknamesMap, goal.admin)}
-            </dd>
-          </div>
-          <div className="flex justify-between gap-3 border-b border-zinc-100 py-1.5 dark:border-zinc-800">
-            <dt className="font-medium text-zinc-500 dark:text-zinc-400">Max stake</dt>
-            <dd className="text-right text-zinc-900 dark:text-zinc-50">
-              {formatWeiToUsdc(goal.maxStake)}
-            </dd>
-          </div>
-          <div className="flex justify-between gap-3 border-b border-zinc-100 py-1.5 dark:border-zinc-800">
-            <dt className="font-medium text-zinc-500 dark:text-zinc-400">Total bets</dt>
-            <dd className="text-right text-zinc-900 dark:text-zinc-50">
-              {formatWeiToUsdc(goal.totalBets)}
-            </dd>
-          </div>
-          <div className="flex justify-between gap-3 border-b border-zinc-100 py-1.5 dark:border-zinc-800">
-            <dt className="font-medium text-zinc-500 dark:text-zinc-400">Result</dt>
-            <dd className="text-right font-medium">
-              {resultWon != null && resultWon > BigInt(0) ? (
-                <span className="text-emerald-600 dark:text-emerald-400">
-                  +{formatWeiToUsdc(resultWon)}
-                </span>
-              ) : resultLost != null && resultLost > BigInt(0) ? (
-                <span className="text-rose-600 dark:text-rose-400">
-                  −{formatWeiToUsdc(resultLost)}
-                </span>
-              ) : (
-                <span className="text-zinc-500 dark:text-zinc-400">—</span>
-              )}
-            </dd>
-          </div>
+          {resolution && (
+            <>
+              <div className="flex justify-between gap-3 border-b border-zinc-100 py-1.5 dark:border-zinc-800">
+                <dt className="font-medium text-zinc-500 dark:text-zinc-400">Total user payouts</dt>
+                <dd className="text-right text-zinc-900 dark:text-zinc-50">{formatWeiToEth(resolution.totalUserPayoutWei)}</dd>
+              </div>
+              <div className="flex justify-between gap-3 border-b border-zinc-100 py-1.5 dark:border-zinc-800">
+                <dt className="font-medium text-zinc-500 dark:text-zinc-400">Admin fee (accrued)</dt>
+                <dd className="text-right text-zinc-900 dark:text-zinc-50">{formatWeiToEth(resolution.adminFeeWei)}</dd>
+              </div>
+            </>
+          )}
         </dl>
         <button
           type="button"

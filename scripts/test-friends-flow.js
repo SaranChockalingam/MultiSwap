@@ -1,8 +1,9 @@
 /**
- * Test the friend-request flow on the LOCAL chain (localhost 8545).
+ * Test group create/join flow on the LOCAL chain (localhost 8545).
  * Prerequisites: npm run chain (in another terminal), then deploy:local, then set NEXT_PUBLIC_FITNESS_BET_ADDRESS in .env.local.
  *
  * Run: npx hardhat run scripts/test-friends-flow.js --network localhost
+ *       npx hardhat run scripts/test-friends-flow.js  (hardhat: deploys if .env address has no code)
  *
  * Uses the contract address from .env.local so we test the same contract the app uses.
  */
@@ -24,61 +25,69 @@ function loadEnvLocal() {
 
 async function main() {
   const env = loadEnvLocal()
-  const contractAddress = process.env.NEXT_PUBLIC_FITNESS_BET_ADDRESS || env.NEXT_PUBLIC_FITNESS_BET_ADDRESS
+  let contractAddress = process.env.NEXT_PUBLIC_FITNESS_BET_ADDRESS || env.NEXT_PUBLIC_FITNESS_BET_ADDRESS
   if (!contractAddress) {
     console.error('Missing NEXT_PUBLIC_FITNESS_BET_ADDRESS in .env.local')
     process.exit(1)
   }
 
-  console.log('Contract address from .env.local:', contractAddress)
+  const FitnessBet = await hre.ethers.getContractFactory('FitnessBet')
+  const code = await hre.ethers.provider.getCode(contractAddress)
+  if (code === '0x') {
+    if (hre.network.name === 'hardhat') {
+      const signers = await hre.ethers.getSigners()
+      const treasury = signers[19]?.address ?? signers[0].address
+      console.log('No bytecode at .env address (fresh hardhat network). Deploying FitnessBet for smoke test…')
+      const c = await FitnessBet.deploy(treasury)
+      await c.waitForDeployment()
+      contractAddress = await c.getAddress()
+      console.log('Deployed at:', contractAddress)
+    } else {
+      console.error(
+        'No contract at NEXT_PUBLIC_FITNESS_BET_ADDRESS. For localhost run `npm run chain` then `npm run deploy:local`, or use the hardhat network for an auto-deploy smoke test.'
+      )
+      process.exit(1)
+    }
+  }
+
+  console.log('Contract address:', contractAddress)
   console.log('Network:', hre.network.name)
 
   const [account0, account1] = await hre.ethers.getSigners()
-  console.log('Account 0 (will set code "alice"):', account0.address)
-  console.log('Account 1 (will send friend request to "alice"):', account1.address)
+  console.log('Account 0 (group owner):', account0.address)
+  console.log('Account 1 (will join group):', account1.address)
 
-  const FitnessBet = await hre.ethers.getContractFactory('FitnessBet')
   const contract = FitnessBet.attach(contractAddress)
 
-  // Ensure contract is deployed (simple call)
-  const code0Before = await contract.userCode(account0.address)
-  console.log('\n1. Account 0 current code on chain:', code0Before || '(empty)')
+  console.log('\n1. Account 0 creates group "Runners" code "runners01"...')
+  const txCreate = await contract.connect(account0).createGroup('Runners', 'runners01')
+  const receiptCreate = await txCreate.wait()
+  console.log('   Tx hash:', receiptCreate.hash, 'status:', receiptCreate.status === 1 ? 'success' : 'reverted')
 
-  console.log('\n2. Account 0 sets code to "alice"...')
-  const txSet = await contract.connect(account0).setCode('alice')
-  const receiptSet = await txSet.wait()
-  console.log('   Tx hash:', receiptSet.hash, 'status:', receiptSet.status === 1 ? 'success' : 'reverted')
-
-  const lookup = await contract.getAddressByCode('alice')
-  console.log('   getAddressByCode("alice") =', lookup)
-  if (lookup.toLowerCase() !== account0.address.toLowerCase()) {
-    console.error('   ERROR: expected', account0.address)
+  const groupId = await contract.getGroupIdByCode('runners01')
+  console.log('   Group ID:', groupId.toString())
+  if (groupId === 0n) {
+    console.error('   ERROR: expected non-zero groupId')
     process.exit(1)
   }
 
-  const outgoingBefore = await contract.getPendingOutgoing(account1.address)
-  const incomingBefore = await contract.getPendingIncoming(account0.address)
-  console.log('\n3. Before sendFriendRequest:')
-  console.log('   getPendingOutgoing(account1):', outgoingBefore.length, outgoingBefore)
-  console.log('   getPendingIncoming(account0):', incomingBefore.length, incomingBefore)
+  console.log('\n2. Account 1 joins by code "runners01"...')
+  const txJoin = await contract.connect(account1).joinGroupByCode('runners01')
+  const receiptJoin = await txJoin.wait()
+  console.log('   Tx hash:', receiptJoin.hash, 'status:', receiptJoin.status === 1 ? 'success' : 'reverted')
 
-  console.log('\n4. Account 1 sends friend request to "alice"...')
-  const txSend = await contract.connect(account1).sendFriendRequest('alice')
-  const receiptSend = await txSend.wait()
-  console.log('   Tx hash:', receiptSend.hash, 'status:', receiptSend.status === 1 ? 'success' : 'reverted')
+  const ownerMember = await contract.isGroupMember(groupId, account0.address)
+  const userMember = await contract.isGroupMember(groupId, account1.address)
+  const members = await contract.getGroupMembers(groupId)
+  console.log('\n3. Membership check:')
+  console.log('   owner member:', ownerMember)
+  console.log('   account1 member:', userMember)
+  console.log('   members:', members.length, members)
 
-  const outgoingAfter = await contract.getPendingOutgoing(account1.address)
-  const incomingAfter = await contract.getPendingIncoming(account0.address)
-  console.log('\n5. After sendFriendRequest:')
-  console.log('   getPendingOutgoing(account1):', outgoingAfter.length, outgoingAfter.map((a) => a.toString()))
-  console.log('   getPendingIncoming(account0):', incomingAfter.length, incomingAfter.map((a) => a.toString()))
-
-  const okOut = outgoingAfter.length === 1 && outgoingAfter[0].toLowerCase() === account0.address.toLowerCase()
-  const okIn = incomingAfter.length === 1 && incomingAfter[0].toLowerCase() === account1.address.toLowerCase()
-  if (okOut && okIn) {
-    console.log('\n   SUCCESS: Contract state updated correctly. Friend request flow works on chain.')
+  if (ownerMember && userMember && members.length >= 2) {
+    console.log('\n   SUCCESS: Group flow works on chain.')
   } else {
-    console.error('\n   FAIL: Expected sender to have 1 outgoing (account0) and recipient 1 incoming (account1).')
+    console.error('\n   FAIL: Expected owner + account1 to be members.')
     process.exit(1)
   }
 }
