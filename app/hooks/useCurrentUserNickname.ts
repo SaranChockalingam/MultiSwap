@@ -4,8 +4,8 @@ import { useCallback, useEffect, useState } from 'react'
 import { useAccount, useReadContract, useWaitForTransactionReceipt, useWriteContract } from 'wagmi'
 import { FITNESS_BET_ABI, FITNESS_BET_ADDRESS } from '../lib/contract'
 
-const STORAGE_KEY_PREFIX = 'fitness-bet-nickname-'
-const NICKNAME_UPDATED_EVENT = 'fitness-bet-nickname-updated'
+const STORAGE_KEY_PREFIX = 'multiswap-nickname-'
+const NICKNAME_UPDATED_EVENT = 'multiswap-nickname-updated'
 
 function getStorageKey(address: string) {
   return `${STORAGE_KEY_PREFIX}${address.toLowerCase()}`

@@ -14,8 +14,8 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "Proof of Gains",
-  description: "Connect your wallet and join fitness challenges on-chain.",
+  title: "MultiSwap",
+  description: "Connect your wallet and trade prediction markets on-chain.",
 };
 
 export default function RootLayout({

@@ -16,7 +16,7 @@ import '@rainbow-me/rainbowkit/styles.css'
 const chains = [localhostChain, sepolia] as const
 
 const config = getDefaultConfig({
-  appName: 'Proof of Gains',
+  appName: 'MultiSwap',
   projectId: '4863c07b38a0a786efd2402d9ce9e40d',
   chains,
   wallets: [
